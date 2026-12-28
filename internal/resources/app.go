@@ -38,7 +38,7 @@ func (r *appResource) Metadata(_ context.Context, req resource.MetadataRequest, 
 
 func (r *appResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Installs a Supervisor app (add-on). The provider leaves start, stop and restart to Home Assistant. Set boot to false to keep a newly installed app stopped across reboots. Omitted settings are unmanaged. Increase the provider timeout for large downloads. Destroy uninstalls the app and requests retention of its public configuration folder. Private app data may be lost.",
+		Description: "Installs a Supervisor app (add-on). The provider leaves start, stop and restart to Home Assistant. Set boot to false to keep a newly installed app stopped across reboots. Omitted settings are unmanaged. For large downloads, use a separate provider alias with a longer timeout to isolate other resources from connection resets. If settings fail after installation, import the app by slug before retrying. Destroy uninstalls the app and requests retention of its public configuration folder. Private app data may be lost.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:      true,
@@ -96,9 +96,15 @@ func (r *appResource) Create(ctx context.Context, req resource.CreateRequest, re
 		resp.Diagnostics.AddError("Installing app", client.ErrorDetail(err)+" If the installation completed, import it by slug "+slug+".")
 		return
 	}
-	// Retain the identity on a failed configuration so the installation remains tracked.
-	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	r.apply(ctx, plan, options, resp.Private, &resp.Diagnostics)
+	if !resp.Diagnostics.HasError() {
+		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	}
+	if resp.Diagnostics.HasError() {
+		// Returning state with a create error can taint the app and uninstall it on retry.
+		resp.State.RemoveResource(ctx)
+		resp.Diagnostics.AddError("App installed but configuration incomplete", "Import the installed app by slug "+slug+" before retrying. Review the plan to finish configuration in place.")
+	}
 }
 
 func (r *appResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -169,6 +175,18 @@ func (r *appResource) apply(ctx context.Context, plan appModel, options json.Raw
 			return
 		}
 	}
+	if options != nil {
+		stored, err := r.supervisor.App(ctx, slug)
+		if err != nil {
+			diags.AddError("Reading saved app options", client.ErrorDetail(err))
+			return
+		}
+		if !appOptionsMatch(options, stored.Options) {
+			diags.AddAttributeError(path.Root("config"), "Saved app options differ", "Supervisor returned different values for the requested options. Check for concurrent edits or schema conversions before retrying.")
+			return
+		}
+		options = stored.Options
+	}
 	if !plan.Protected.IsNull() && plan.Protected.ValueBool() != info.Protected {
 		if err := r.supervisor.SetProtection(ctx, slug, plan.Protected.ValueBool()); err != nil {
 			diags.AddError("Setting app protection", client.ErrorDetail(err))
@@ -176,13 +194,23 @@ func (r *appResource) apply(ctx context.Context, plan appModel, options json.Raw
 		}
 	}
 	if options != nil {
-		stored, err := r.supervisor.App(ctx, slug)
-		if err != nil {
-			diags.AddError("Reading saved app options", client.ErrorDetail(err))
-			return
-		}
-		diags.Append(storeBaseline(ctx, private, stored.Options)...)
+		diags.Append(storeBaseline(ctx, private, options)...)
 	}
+}
+
+// Supervisor can add top-level defaults. Verify every supplied key before
+// accepting the full readback as the stored baseline (ADR-0023).
+func appOptionsMatch(sent, saved json.RawMessage) bool {
+	var want, got map[string]json.RawMessage
+	if json.Unmarshal(sent, &want) != nil || json.Unmarshal(saved, &got) != nil || want == nil || got == nil {
+		return false
+	}
+	for key, value := range want {
+		if equal, err := dyntype.SemanticallyEqualJSON(value, got[key]); err != nil || !equal {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *appResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

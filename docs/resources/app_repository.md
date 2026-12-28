@@ -3,12 +3,12 @@
 page_title: "homeassistant_app_repository Resource - homeassistant"
 subcategory: ""
 description: |-
-  An external Supervisor app repository. Uninstall its apps before removing it.
+  An external Supervisor app repository. Uninstall its apps before removing it. For long downloads, use a separate provider alias with a longer timeout to isolate other resources from connection resets.
 ---
 
 # homeassistant_app_repository (Resource)
 
-An external Supervisor app repository. Uninstall its apps before removing it.
+An external Supervisor app repository. Uninstall its apps before removing it. For long downloads, use a separate provider alias with a longer timeout to isolate other resources from connection resets.
 
 ## Example Usage
 

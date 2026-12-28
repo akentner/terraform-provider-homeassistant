@@ -3,12 +3,12 @@
 page_title: "homeassistant_app Resource - homeassistant"
 subcategory: ""
 description: |-
-  Installs a Supervisor app (add-on). The provider leaves start, stop and restart to Home Assistant. Set boot to false to keep a newly installed app stopped across reboots. Omitted settings are unmanaged. Increase the provider timeout for large downloads. Destroy uninstalls the app and requests retention of its public configuration folder. Private app data may be lost.
+  Installs a Supervisor app (add-on). The provider leaves start, stop and restart to Home Assistant. Set boot to false to keep a newly installed app stopped across reboots. Omitted settings are unmanaged. For large downloads, use a separate provider alias with a longer timeout to isolate other resources from connection resets. If settings fail after installation, import the app by slug before retrying. Destroy uninstalls the app and requests retention of its public configuration folder. Private app data may be lost.
 ---
 
 # homeassistant_app (Resource)
 
-Installs a Supervisor app (add-on). The provider leaves start, stop and restart to Home Assistant. Set boot to false to keep a newly installed app stopped across reboots. Omitted settings are unmanaged. Increase the provider timeout for large downloads. Destroy uninstalls the app and requests retention of its public configuration folder. Private app data may be lost.
+Installs a Supervisor app (add-on). The provider leaves start, stop and restart to Home Assistant. Set boot to false to keep a newly installed app stopped across reboots. Omitted settings are unmanaged. For large downloads, use a separate provider alias with a longer timeout to isolate other resources from connection resets. If settings fail after installation, import the app by slug before retrying. Destroy uninstalls the app and requests retention of its public configuration folder. Private app data may be lost.
 
 ## Example Usage
 

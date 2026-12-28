@@ -3,12 +3,15 @@ package resources
 import (
 	"context"
 	"errors"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/toelke/terraform-provider-homeassistant/internal/client"
@@ -46,11 +49,12 @@ func (r *appRepositoryResource) Metadata(_ context.Context, req resource.Metadat
 
 func (r *appRepositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "An external Supervisor app repository. Uninstall its apps before removing it.",
+		Description: "An external Supervisor app repository. Uninstall its apps before removing it. For long downloads, use a separate provider alias with a longer timeout to isolate other resources from connection resets.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, Description: "Repository slug assigned by Supervisor. Import by this slug."},
 			"url": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[^[:space:]\p{Z}\x{85}]+$`), "Use a repository URL without whitespace.")},
 				Description:   "Git repository URL, optionally ending in `#branch`. Changing it replaces the repository.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
