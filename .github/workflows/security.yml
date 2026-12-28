@@ -120,3 +120,23 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
+
+  # Look up the repository's fix even for a failed scan on a contributor's PR.
+  vulnerability-fix:
+    needs: [govulncheck, trivy]
+    if: failure() && (needs.govulncheck.result == 'failure' || needs.trivy.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Link an open vulnerability fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls" --method GET \
+              -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:deps/vuln-fixes" \
+              --jq '.[0].html_url // empty')"; then
+            echo "::warning::Could not look up the vulnerability fix PR."
+          elif [ -n "$pr" ]; then
+            echo "Check the [open vulnerability fix PR]($pr) to see whether it covers these findings." >> "$GITHUB_STEP_SUMMARY"
+          fi
